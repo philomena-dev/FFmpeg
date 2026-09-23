@@ -203,6 +203,59 @@
     YSCALEYUV2PACKEDX_ACCURATE_UV \
     YSCALEYUV2PACKEDX_ACCURATE_YA(LUM_MMX_FILTER_OFFSET)
 
+#define YSCALEYUV2PACKEDX_ACCURATE_YA_SINGLE \
+    "lea      "ALP_MMX_FILTER_OFFSET"(%0), %%"FF_REG_d" \n\t"\
+    "mov                 (%%"FF_REG_d"), %%"FF_REG_S"   \n\t"\
+    "pxor                      %%mm1, %%mm1         \n\t"\
+    "pxor                      %%mm5, %%mm5         \n\t"\
+    "pxor                      %%mm7, %%mm7         \n\t"\
+    "pxor                      %%mm6, %%mm6         \n\t"\
+    "pxor                      %%mm4, %%mm4         \n\t"\
+    ".p2align                      4                \n\t"\
+    "2:                                             \n\t"\
+    "movq            8(%%"FF_REG_d"), %%mm0         \n\t"\
+    "movq  (%%"FF_REG_S", %%"FF_REG_a", 2), %%mm2       \n\t"\
+    "movq                      %%mm2, %%mm3         \n\t"\
+    "punpcklwd                 %%mm4, %%mm2         \n\t"\
+    "punpckhwd                 %%mm4, %%mm3         \n\t"\
+    "pmaddwd                   %%mm0, %%mm2         \n\t"\
+    "pmaddwd                   %%mm0, %%mm3         \n\t"\
+    "paddd                     %%mm2, %%mm1         \n\t"\
+    "paddd                     %%mm3, %%mm5         \n\t"\
+    "movq 8(%%"FF_REG_S", %%"FF_REG_a", 2), %%mm2   \n\t"\
+    "movq                      %%mm2, %%mm3         \n\t"\
+    "punpcklwd                 %%mm4, %%mm2         \n\t"\
+    "punpckhwd                 %%mm4, %%mm3         \n\t"\
+    "pmaddwd                   %%mm0, %%mm2         \n\t"\
+    "pmaddwd                   %%mm0, %%mm3         \n\t"\
+    "paddd                     %%mm2, %%mm7         \n\t"\
+    "paddd                     %%mm3, %%mm6         \n\t"\
+    "add                         $16, %%"FF_REG_d"  \n\t"\
+    "mov              (%%"FF_REG_d"), %%"FF_REG_S"  \n\t"\
+    "test               %%"FF_REG_S", %%"FF_REG_S"  \n\t"\
+    " jnz                         2b                \n\t"\
+    "psrad                       $16, %%mm1         \n\t"\
+    "psrad                       $16, %%mm5         \n\t"\
+    "psrad                       $16, %%mm7         \n\t"\
+    "psrad                       $16, %%mm6         \n\t"\
+    "movq      "VROUNDER_OFFSET"(%0), %%mm0         \n\t"\
+    "packssdw                  %%mm5, %%mm1         \n\t"\
+    "packssdw                  %%mm6, %%mm7         \n\t"\
+    "paddw                     %%mm0, %%mm1         \n\t"\
+    "paddw                     %%mm0, %%mm7         \n\t"\
+    "movq               "U_TEMP"(%0), %%mm3         \n\t"\
+    "movq               "V_TEMP"(%0), %%mm4         \n\t"
+
+#define YSCALEYUV2PACKEDX_FAST_UV_ACCURATE_YA \
+    "movq                      %%mm2, "U_TEMP"(%0)  \n\t"\
+    "movq                      %%mm4, "V_TEMP"(%0)  \n\t"\
+    "movq                      %%mm5, "Y_TEMP"(%0)  \n\t"\
+    YSCALEYUV2PACKEDX_ACCURATE_YA_SINGLE \
+    "movq               "Y_TEMP"(%0), %%mm5         \n\t"\
+    "psraw                        $3, %%mm1         \n\t"\
+    "psraw                        $3, %%mm7         \n\t"\
+    "packuswb                  %%mm7, %%mm1         \n\t"
+
 #define YSCALEYUV2RGBX \
     "psubw  "U_OFFSET"(%0), %%mm3       \n\t" /* (U-128)8*/\
     "psubw  "V_OFFSET"(%0), %%mm4       \n\t" /* (V-128)8*/\
@@ -308,11 +361,8 @@ static void RENAME(yuv2rgb32_X)(SwsInternal *c, const int16_t *lumFilter,
     if (CONFIG_SWSCALE_ALPHA && c->needAlpha) {
         YSCALEYUV2PACKEDX
         YSCALEYUV2RGBX
-        YSCALEYUV2PACKEDX_YA(ALP_MMX_FILTER_OFFSET, %%mm0, %%mm3, %%mm6, %%mm1, %%mm7)
-        "psraw                        $3, %%mm1         \n\t"
-        "psraw                        $3, %%mm7         \n\t"
-        "packuswb                  %%mm7, %%mm1         \n\t"
-        WRITEBGR32(%4, "%5", %%FF_REGa, %%mm2, %%mm4, %%mm5, %%mm1, %%mm0, %%mm7, %%mm3, %%mm6)
+        YSCALEYUV2PACKEDX_FAST_UV_ACCURATE_YA
+        WRITEBGR32(%4, "%5", %%FF_REGa, %%mm3, %%mm4, %%mm5, %%mm1, %%mm0, %%mm7, %%mm2, %%mm6)
         YSCALEYUV2PACKEDX_END
     } else {
         YSCALEYUV2PACKEDX
@@ -337,11 +387,8 @@ static void RENAME(yuv2bgr32_X)(SwsInternal *c, const int16_t *lumFilter,
     if (CONFIG_SWSCALE_ALPHA && c->needAlpha) {
         YSCALEYUV2PACKEDX
         YSCALEYUV2RGBX
-        YSCALEYUV2PACKEDX_YA(ALP_MMX_FILTER_OFFSET, %%mm0, %%mm3, %%mm6, %%mm1, %%mm7)
-        "psraw                        $3, %%mm1         \n\t"
-        "psraw                        $3, %%mm7         \n\t"
-        "packuswb                  %%mm7, %%mm1         \n\t"
-        WRITEBGR32(%4, "%5", %%FF_REGa, %%mm5, %%mm4, %%mm2, %%mm1, %%mm0, %%mm7, %%mm3, %%mm6)
+        YSCALEYUV2PACKEDX_FAST_UV_ACCURATE_YA
+        WRITEBGR32(%4, "%5", %%FF_REGa, %%mm5, %%mm4, %%mm3, %%mm1, %%mm0, %%mm7, %%mm2, %%mm6)
         YSCALEYUV2PACKEDX_END
     } else {
         YSCALEYUV2PACKEDX
